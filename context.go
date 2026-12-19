@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Path records the nodes and parsed values from the current command-line.
@@ -429,11 +430,7 @@ func (c *Context) trace(node *Node) (err error) { //nolint: gocyclo
 				// Short flag.
 				case strings.HasPrefix(v, "-"):
 					c.scan.Pop()
-					// Note: tokens must be pushed in reverse order.
-					if tail := v[2:]; tail != "" {
-						c.scan.PushTyped(tail, ShortFlagTailToken)
-					}
-					c.scan.PushTyped(v[1:2], ShortFlagToken)
+					c.pushShortFlag(v[1:])
 				}
 			default:
 				c.scan.Pop()
@@ -442,11 +439,7 @@ func (c *Context) trace(node *Node) (err error) { //nolint: gocyclo
 
 		case ShortFlagTailToken:
 			c.scan.Pop()
-			// Note: tokens must be pushed in reverse order.
-			if tail := token.String()[1:]; tail != "" {
-				c.scan.PushTyped(tail, ShortFlagTailToken)
-			}
-			c.scan.PushTyped(token.String()[0:1], ShortFlagToken)
+			c.pushShortFlag(token.String())
 
 		case FlagToken:
 			if err := c.parseFlag(flags, token.String()); err != nil {
@@ -733,6 +726,22 @@ func flipBoolValue(value reflect.Value) error {
 	return fmt.Errorf("cannot negate a value of %s", value.Type().String())
 }
 
+func (c *Context) pushShortFlag(s string) {
+	_, size := utf8.DecodeRuneInString(s)
+	// Push in reverse order so a value-taking flag can consume the tail.
+	if tail := s[size:]; tail != "" {
+		c.scan.PushTyped(tail, ShortFlagTailToken)
+	}
+	c.scan.PushTyped(s[:size], ShortFlagToken)
+}
+
+func flagAliasSpelling(alias string) string {
+	if utf8.RuneCountInString(alias) == 1 {
+		return "-" + alias
+	}
+	return "--" + alias
+}
+
 func (c *Context) parseFlag(flags []*Flag, match string) (err error) {
 	candidates := []string{}
 
@@ -746,7 +755,7 @@ func (c *Context) parseFlag(flags []*Flag, match string) (err error) {
 			candidates = append(candidates, short)
 		}
 		for _, alias := range flag.Aliases {
-			alias = "--" + alias
+			alias = flagAliasSpelling(alias)
 			matched = matched || (alias == match)
 			candidates = append(candidates, alias)
 		}
