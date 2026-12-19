@@ -212,8 +212,8 @@ MAIN:
 		if negFlag := negatableFlagName(flag.Name, flag.Tag.Negatable); negFlag != "" {
 			delete(seenFlags, negFlag)
 		}
-		for _, aflag := range flag.Aliases {
-			delete(seenFlags, "--"+aflag)
+		for _, alias := range flag.Aliases {
+			delete(seenFlags, flagAliasSpelling(alias))
 		}
 	}
 
@@ -343,7 +343,7 @@ func buildField(k *Kong, node *Node, v reflect.Value, ft reflect.StructField, fv
 		}
 		seenFlags["--"+value.Name] = true
 		for _, alias := range tag.Aliases {
-			aliasFlag := "--" + alias
+			aliasFlag := flagAliasSpelling(alias)
 			if seenFlags[aliasFlag] {
 				return failField(v, ft, "duplicate flag %s", aliasFlag)
 			}
