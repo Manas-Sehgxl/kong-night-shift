@@ -212,8 +212,9 @@ func (c *Context) Validate() error { //nolint: gocyclo
 	}
 	for _, el := range c.Path {
 		var (
-			value reflect.Value
-			desc  string
+			value    reflect.Value
+			desc     string
+			embedded []reflect.Value
 		)
 		switch node := el.Visitable().(type) {
 		case *Value:
@@ -226,17 +227,18 @@ func (c *Context) Validate() error { //nolint: gocyclo
 
 		case *Application:
 			value = node.Target
-			desc = ""
+			embedded = node.embedded
 
 		case *Node:
 			value = node.Target
 			desc = node.Path()
+			embedded = node.embedded
 		}
-		if validate := isValidatable(value); validate != nil {
-			if err := validate.Validate(c); err != nil {
-				if desc != "" {
-					return fmt.Errorf("%s: %w", desc, err)
-				}
+		if err := c.validateTarget(value, desc); err != nil {
+			return err
+		}
+		for _, target := range embedded {
+			if err := c.validateTarget(target, desc); err != nil {
 				return err
 			}
 		}
@@ -292,6 +294,19 @@ func (c *Context) Validate() error { //nolint: gocyclo
 		value := node.Argument
 		if value.Required && !value.Set {
 			return fmt.Errorf("%s is required", node.Summary())
+		}
+	}
+	return nil
+}
+
+// validateTarget runs custom validation for a target in the active command line.
+func (c *Context) validateTarget(value reflect.Value, desc string) error {
+	if validate := isValidatable(value); validate != nil {
+		if err := validate.Validate(c); err != nil {
+			if desc != "" {
+				return fmt.Errorf("%s: %w", desc, err)
+			}
+			return err
 		}
 	}
 	return nil
@@ -1161,6 +1176,20 @@ type extendedValidatable interface {
 type validatableFunc func() error
 
 func (f validatableFunc) Validate(kctx *Context) error { return f() }
+
+var (
+	validatableType         = reflect.TypeOf((*validatable)(nil)).Elem()
+	extendedValidatableType = reflect.TypeOf((*extendedValidatable)(nil)).Elem()
+)
+
+// implementsValidation checks the method set even on unexported embedded structs.
+func implementsValidation(v reflect.Value) bool {
+	if v.CanAddr() {
+		v = v.Addr()
+	}
+	t := v.Type()
+	return t.Implements(validatableType) || t.Implements(extendedValidatableType)
+}
 
 func isValidatable(v reflect.Value) extendedValidatable {
 	if !v.IsValid() || (v.Kind() == reflect.Ptr || v.Kind() == reflect.Slice || v.Kind() == reflect.Map) && v.IsNil() {

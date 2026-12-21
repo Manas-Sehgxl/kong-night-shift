@@ -52,7 +52,7 @@ type flattenedField struct {
 	tag   *Tag
 }
 
-func flattenedFields(v reflect.Value, ptag *Tag) (out []flattenedField, err error) {
+func flattenedFields(v reflect.Value, ptag *Tag, embedded *[]reflect.Value) (out []flattenedField, err error) {
 	v = reflect.Indirect(v)
 	if v.Kind() != reflect.Struct {
 		return out, nil
@@ -97,7 +97,7 @@ func flattenedFields(v reflect.Value, ptag *Tag) (out []flattenedField, err erro
 			fv = fv.Elem()
 		} else if fv.Type() == reflect.TypeOf(Plugins{}) {
 			for i := 0; i < fv.Len(); i++ {
-				fields, ferr := flattenedFields(fv.Index(i).Elem(), tag)
+				fields, ferr := flattenEmbed(fv.Index(i).Elem(), tag, embedded, true)
 				if ferr != nil {
 					return nil, ferr
 				}
@@ -105,7 +105,13 @@ func flattenedFields(v reflect.Value, ptag *Tag) (out []flattenedField, err erro
 			}
 			continue
 		}
-		sub, err := flattenedFields(fv, tag)
+		// An anonymous field's Validate may already be promoted to its parent.
+		// An interface only promotes methods declared by its static type.
+		mayPromote := ft.Anonymous
+		if mayPromote && ft.Type.Kind() == reflect.Interface {
+			_, mayPromote = ft.Type.MethodByName("Validate")
+		}
+		sub, err := flattenEmbed(fv, tag, embedded, !mayPromote || !implementsValidation(v))
 		if err != nil {
 			return nil, err
 		}
@@ -113,6 +119,14 @@ func flattenedFields(v reflect.Value, ptag *Tag) (out []flattenedField, err erro
 	}
 	out = removeIgnored(out, ignored)
 	return out, nil
+}
+
+func flattenEmbed(v reflect.Value, tag *Tag, embedded *[]reflect.Value, collect bool) ([]flattenedField, error) {
+	target := reflect.Indirect(v)
+	if collect && target.Kind() == reflect.Struct && target.CanInterface() && implementsValidation(target) {
+		*embedded = append(*embedded, target)
+	}
+	return flattenedFields(v, tag, embedded)
 }
 
 func removeIgnored(fields []flattenedField, ignored map[string]bool) []flattenedField {
@@ -141,7 +155,7 @@ func buildNode(k *Kong, v reflect.Value, typ NodeType, tag *Tag, seenFlags map[s
 		Target: v,
 		Tag:    tag,
 	}
-	fields, err := flattenedFields(v, tag)
+	fields, err := flattenedFields(v, tag, &node.embedded)
 	if err != nil {
 		return nil, err
 	}
