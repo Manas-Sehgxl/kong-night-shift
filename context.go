@@ -972,6 +972,8 @@ func checkMissingChildren(node *Node) error {
 		missing = append(missing, strconv.Quote(strings.Join(missingArgs, " ")))
 	}
 
+	// A runnable root does not require a subcommand, but its arguments still apply.
+	rootRunnable := node.Type == ApplicationNode && len(node.Children) > 0 && getMethod(node.Target, "Run").IsValid()
 	for _, child := range node.Children {
 		if child.Hidden {
 			continue
@@ -981,7 +983,7 @@ func checkMissingChildren(node *Node) error {
 				continue
 			}
 			missing = append(missing, strconv.Quote(child.Summary()))
-		} else {
+		} else if !rootRunnable {
 			missing = append(missing, strconv.Quote(child.Name))
 		}
 	}
