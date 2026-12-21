@@ -57,6 +57,8 @@ type Node struct {
 	Active      bool // Denotes the node is part of an active branch in the CLI.
 
 	Argument *Value // Populated when Type is ArgumentNode.
+
+	embedded []reflect.Value // Structs flattened into this node but validated separately.
 }
 
 func (*Node) node() {}
