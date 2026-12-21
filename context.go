@@ -429,11 +429,7 @@ func (c *Context) trace(node *Node) (err error) { //nolint: gocyclo
 				// Short flag.
 				case strings.HasPrefix(v, "-"):
 					c.scan.Pop()
-					// Note: tokens must be pushed in reverse order.
-					if tail := v[2:]; tail != "" {
-						c.scan.PushTyped(tail, ShortFlagTailToken)
-					}
-					c.scan.PushTyped(v[1:2], ShortFlagToken)
+					c.scan.pushShortFlag(v[1:])
 				}
 			default:
 				c.scan.Pop()
@@ -442,11 +438,7 @@ func (c *Context) trace(node *Node) (err error) { //nolint: gocyclo
 
 		case ShortFlagTailToken:
 			c.scan.Pop()
-			// Note: tokens must be pushed in reverse order.
-			if tail := token.String()[1:]; tail != "" {
-				c.scan.PushTyped(tail, ShortFlagTailToken)
-			}
-			c.scan.PushTyped(token.String()[0:1], ShortFlagToken)
+			c.scan.pushShortFlag(token.String())
 
 		case FlagToken:
 			if err := c.parseFlag(flags, token.String()); err != nil {
@@ -746,7 +738,7 @@ func (c *Context) parseFlag(flags []*Flag, match string) (err error) {
 			candidates = append(candidates, short)
 		}
 		for _, alias := range flag.Aliases {
-			alias = "--" + alias
+			alias = flagAliasName(alias)
 			matched = matched || (alias == match)
 			candidates = append(candidates, alias)
 		}
