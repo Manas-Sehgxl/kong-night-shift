@@ -3,6 +3,7 @@ package kong
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // TokenType is the type of a token.
@@ -140,6 +141,16 @@ func ScanFromTokens(tokens ...Token) *Scanner {
 func (s *Scanner) AllowHyphenPrefixedParameters(enable bool) *Scanner {
 	s.allowHyphenated = enable
 	return s
+}
+
+// pushShortFlag splits a non-empty short flag token (without the leading dash) from its tail.
+func (s *Scanner) pushShortFlag(token string) {
+	_, size := utf8.DecodeRuneInString(token)
+	// Push the tail first so the flag can consume it as a value or parse it as another short flag.
+	if tail := token[size:]; tail != "" {
+		s.PushTyped(tail, ShortFlagTailToken)
+	}
+	s.PushTyped(token[:size], ShortFlagToken)
 }
 
 // Len returns the number of input arguments.

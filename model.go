@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // A Visitable component in the model.
@@ -416,6 +417,15 @@ type Flag struct {
 	Short       rune
 	Hidden      bool
 	Negated     bool
+}
+
+// flagAliasName returns the command-line spelling of a flag alias.
+func flagAliasName(alias string) string {
+	// A bare dash is positional, so it cannot be used as a short flag.
+	if alias != "-" && utf8.ValidString(alias) && utf8.RuneCountInString(alias) == 1 {
+		return "-" + alias
+	}
+	return "--" + alias
 }
 
 func (f *Flag) String() string {
